@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel — Controle de Aprovações</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px}
+  header{margin-bottom:24px;border-bottom:2px solid #1e293b;padding-bottom:16px}
+  h1{font-size:26px;color:#fff}
+  header p{color:#94a3b8;font-size:14px;margin-top:4px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:24px}
+  .card{background:#1e293b;border-radius:12px;padding:18px;border-left:4px solid #38bdf8}
+  .card.ok{border-color:#22c55e}.card.warn{border-color:#f59e0b}.card.bad{border-color:#ef4444}
+  .card span{display:block;font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px}
+  .card strong{display:block;font-size:24px;margin-top:6px;color:#fff}
+  .card small{color:#64748b;font-size:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px;margin-bottom:24px}
+  .box{background:#1e293b;border-radius:12px;padding:20px}
+  .box h2{font-size:15px;margin-bottom:14px;color:#f1f5f9}
+  .bar{height:8px;background:#334155;border-radius:99px;overflow:hidden;margin-top:10px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#22c55e)}
+  .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  select,input{background:#0f172a;color:#e2e8f0;border:1px solid #334155;padding:9px 12px;border-radius:8px;font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{background:#0f172a;padding:11px 8px;text-align:left;color:#94a3b8;font-size:11px;text-transform:uppercase;position:sticky;top:0}
+  td{padding:10px 8px;border-bottom:1px solid #334155}
+  tr:hover td{background:#273449}
+  .tag{padding:3px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap}
+  .t-ok{background:#14532d;color:#4ade80}
+  .t-warn{background:#78350f;color:#fbbf24}
+  .t-bad{background:#7f1d1d;color:#f87171}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .wrap{max-height:520px;overflow:auto}
+  footer{text-align:center;color:#475569;font-size:12px;margin-top:30px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 Acompanhamento de Custos — Despesas Indiretas e Materiais</h1>
+  <p>Controle de Aprovações · Última atualização: 13/08/2026</p>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+  <div class="box"><h2>Distribuição por Status</h2><canvas id="c1" height="220"></canvas></div>
+  <div class="box"><h2>Valor por Área / Natureza</h2><canvas id="c2" height="220"></canvas></div>
+  <div class="box"><h2>Top 10 Fornecedores (R$)</h2><canvas id="c3" height="260"></canvas></div>
+  <div class="box"><h2>Evolução Diária (R$)</h2><canvas id="c4" height="260"></canvas></div>
+</div>
+
+<div class="box">
+  <h2>Detalhamento dos Lançamentos</h2>
+  <div class="filters">
+    <input id="fBusca" placeholder="🔍 Buscar fornecedor ou item...">
+    <select id="fStatus"><option value="">Todos os status</option></select>
+    <select id="fArea"><option value="">Todas as áreas</option></select>
+    <select id="fDesc"><option value="">Todas as descrições</option></select>
+  </div>
+  <div class="wrap"><table>
+    <thead><tr><th>Descrição</th><th>Área</th><th class="num">Valor</th><th>Fornecedor</th><th>OC</th><th>Texto Breve</th><th>Status</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table></div>
+  <p style="margin-top:12px;color:#94a3b8;font-size:13px" id="resumo"></p>
+</div>
+
+<footer>Painel gerado a partir de "Controle de Aprovações.xlsx"</footer>
+
+<script>
+const ORCAMENTO = 743571.04;
+const D = [
+["Materiais","Civil",1542.30,"+ BRASIL DISTRIBUIDORA DE MATERIAIS DE CONSTRUCAO LTDA","-","","Aprovado","2026-08-06"],
+["Despesas Indiretas (Medição)","Logística",25000,"F R DE FREITAS SERVICOS E TRANSPORTES","-","munk","Aprovado","2026-08-06"],
+["Despesas Indiretas","Civil",172,"SILVA & BARROS CHAVES E CARIMBOS LTDA","-","chaveiro","Aprovado","2026-08-07"],
+["Materiais","Civil",175,"ELPIDIO CONSTRUCOES","-","","Aprovado","2026-08-07"],
+["Materiais","Civil",312.60,"PROSUPLLY SUPRIMENTOS COMERCIO LTDA","-","","Aprovado","2026-08-07"],
+["Materiais","Geral",536.10,"SINERGY INDUSTRIA E COMERCIO DE EQUIPAMENTOS LTDA","-","alicates de corte e universal","Aprovado","2026-08-07"],
+["Materiais","Civil",0,"SEVEN EXPORT & IMPORT LTDA","-","material perfil","Aprovado","2026-08-07"],
+["Despesas Indiretas (Medição)","Estrutura",1990,"LOCONTAINER ARMAZENS GERAIS LTDA","-","1 conteiner","Aprovado","2026-08-07"],
+["Materiais","SMS",5693.84,"NEOBETEL EPI","-","luvas anticorte e antivibração","Aprovado","2026-08-07"],
+["Materiais","SMS",1015.10,"NEOBETEL EPI","-","avental e mangote de raspa","Aprovado","2026-08-07"],
+["Materiais","Geral",941.90,"PACTUAL COMERCIO DE DESCARTAVEIS E LIMPEZA LTDA","-","materiais em geral","Aprovado","2026-08-07"],
+["Materiais","SMS",1178.40,"NEOBETEL EPI","-","protetor tipo concha e mascara","Aprovado","2026-08-07"],
+["Materiais","Estrutura",809.18,"FOS VAR COMERCIO E IMPORTACAO LTDA.","-","teclado e cabo hdmi","Aprovado","2026-08-07"],
+["Materiais","Civil",753.65,"NOVA MACAE OFFSHORE","-","materiais em geral","Aprovado","2026-08-07"],
+["Materiais","Civil",1364.55,"SINERGY INDUSTRIA E COMERCIO DE EQUIPAMENTOS LTDA","-","materiais em geral","Aprovado","2026-08-07"],
+["Despesas Indiretas (Medição)","Conteiner",1990,"LOCONTAINER ARMAZENS GERAIS LTDA","-","1 conteiner","Aprovado","2026-08-07"],
+["Materiais","Elétrica",1430.67,"PROSUPLLY SUPRIMENTOS COMERCIO LTDA","-","materiais em geral","Aprovado","2026-08-07"],
+["Materiais","Civil",888,"AMADA COMERCIO DE FERRAMENTAS LTDA","-","alicate arrebitador, trena","Aprovado","2026-08-07"],
+["Materiais","Civil",486,"NOVA MACAE OFFSHORE","-","aplicador selante","Aprovado","2026-08-07"],
+["Materiais","Civil",2909.92,"SO TINTAS - SEMPRE A MELHOR OPCAO","-","impermeabilizante","Aprovado","2026-08-07"],
+["Materiais","Civil",499.60,"FORTES OFFSHORE","-","refletor led","Aprovado","2026-08-07"],
+["Despesas Indiretas (Medição)","Caminhão cesto",17724.93,"TJL LOCACOES","-","caminhao cesto","Aprovado","2026-08-07"],
+["Materiais","(sem área)",4889.10,"SINERGY INDUSTRIA E COMERCIO DE EQUIPAMENTOS LTDA","-","","Não aprovado",""],
+["Materiais","Civil",1471.60,"PEDRAL MATERIAIS DE CONSTRUCOES LTDA - ME","-","atendimento om, roda pvc","Aprovado","2026-08-07"],
+["Materiais","SMS",448.50,"ALMIG EPI'S","-","colete refletivo","Aprovado","2026-08-07"],
+["Materiais","Civil",342,"AMADA COMERCIO DE FERRAMENTAS LTDA","-","alicate meia cana, arco","Aprovado","2026-08-07"],
+["Despesas Indiretas (Medição)","Subcontratação",8616.21,"ALL PEST CONTROL DEDETIZACOES LTDA","-","fog, dedetização ae, remoção de marimbondo","Aprovado","2026-08-07"],
+["Despesas Indiretas (Medição)","Subcontratação",9031.45,"ALL PEST CONTROL DEDETIZACOES LTDA","-","fog, dedetização, remoção marimbondo ute","Aprovado","2026-08-07"],
+["Despesas Indiretas (Medição)","Logística",60402.85,"TECNOGERA - LOCACAO E TRANSFORMACAO DE ENERGIA AS","-","Locação PTAs - UTE/AE","Aprovado","2026-08-10"],
+["Materiais","SMS",3024,"EXCLUSIV EQUIPAMENTOS EIRELI","-","luvas anticorte maxiflex","Aprovado","2026-08-10"],
+["Materiais","SMS",498,"BUNZL EQUIPAMENTOS PARA PROTECAO INDIVIDUAL LTDA","-","óculos e capuz balaclava","Aprovado","2026-08-10"],
+["Despesas Indiretas (Medição)","Subcontratação",3573,"TECMAC FERRAMENTAS E SERVICOS LTDA","-","galpao h","Aprovado","2026-08-10"],
+["Despesas Indiretas (Medição)","Subcontratação",3573,"TECMAC FERRAMENTAS E SERVICOS LTDA","-","galpao j","Aprovado","2026-08-10"],
+["Materiais","SMS",195.62,"OPTILAR-PROPTIC ARTIGOS OPTICOS E DE SEGURANCA LTDA","-","óculos de grau Carlos Bessa","Aprovado","2026-08-10"],
+["Despesas Indiretas","Logística",33591.45,"LOCALIZA RENT A CAR SA","-","veículos","Aprovado","2026-08-13"],
+["Materiais","SMS",239.40,"NEOBETEL EPI","-","perneira de raspa","Aprovado","2026-08-13"],
+["Materiais","(sem área)",640,"BROTHERS COMERCIO DE EQUIPAMENTOS LTDA","-","","Não aprovado",""],
+["Materiais","Elétrica",10232.61,"PROSUPLLY SUPRIMENTOS COMERCIO LTDA","145492","refletor led","Não aprovado",""],
+["Materiais","SMS",507,"NEOBETEL EPI","145319","colete refletivo","Reprovado",""],
+["Despesas Indiretas (Medição)","Subcontratação",3892.87,"ALL PEST CONTROL DEDETIZACOES LTDA","112183","dedetização e fog tapera","Aprovado","2026-08-13"],
+["Materiais","Geral",642.86,"FORTES OFFSHORE","145449","rele, filtro, fita isolante, torneira","Aprovado","2026-08-13"]
+];
+
+const brl = v => v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const sum = a => a.reduce((s,r)=>s+r[2],0);
+const by = (k) => { const m={}; D.forEach(r=>m[r[k]]=(m[r[k]]||0)+r[2]); return m; };
+
+const total=sum(D), apr=sum(D.filter(r=>r[6]==='Aprovado')),
+      pend=sum(D.filter(r=>r[6]==='Não aprovado')), rep=sum(D.filter(r=>r[6]==='Reprovado'));
+const pct=(total/ORCAMENTO*100).toFixed(1);
+
+document.getElementById('kpis').innerHTML=`
+<div class="card"><span>Total Lançado</span><strong>${brl(total)}</strong>
+  <small>${pct}% do orçamento de ${brl(ORCAMENTO)}</small><div class="bar"><i style="width:${pct}%"></i></div></div>
+<div class="card ok"><span>Aprovado</span><strong>${brl(apr)}</strong>
+  <small>${D.filter(r=>r[6]==='Aprovado').length} lançamentos</small></div>
+<div class="card warn"><span>Aguardando Justificativa</span><strong>${brl(pend)}</strong>
+  <small>${D.filter(r=>r[6]==='Não aprovado').length} pendências</small></div>
+<div class="card bad"><span>Reprovado</span><strong>${brl(rep)}</strong>
+  <small>${D.filter(r=>r[6]==='Reprovado').length} lançamento</small></div>
+<div class="card"><span>Saldo Disponível</span><strong>${brl(ORCAMENTO-total)}</strong>
+  <small>${(100-pct).toFixed(1)}% restante</small></div>`;
+
+Chart.defaults.color='#94a3b8'; Chart.defaults.borderColor='#334155';
+const P=['#38bdf8','#22c55e','#f59e0b','#ef4444','#a78bfa','#f472b6','#2dd4bf','#fb923c','#84cc16','#60a5fa'];
+
+new Chart(c1,{type:'doughnut',data:{labels:['Aprovado','Aguardando justificativa','Reprovado'],
+ datasets:[{data:[apr,pend,rep],backgroundColor:['#22c55e','#f59e0b','#ef4444'],borderWidth:0}]},
+ options:{plugins:{legend:{position:'bottom'}}}});
+
+const a=Object.entries(by(1)).sort((x,y)=>y[1]-x[1]);
+new Chart(c2,{type:'bar',data:{labels:a.map(x=>x[0]),datasets:[{data:a.map(x=>x[1]),backgroundColor:P}]},
+ options:{indexAxis:'y',plugins:{legend:{display:false}}}});
+
+const f={}; D.forEach(r=>f[r[3]]=(f[r[3]]||0)+r[2]);
+const top=Object.entries(f).sort((x,y)=>y[1]-x[1]).slice(0,10);
+new Chart(c3,{type:'bar',data:{labels:top.map(x=>x[0].slice(0,28)),datasets:[{data:top.map(x=>x[1]),backgroundColor:'#38bdf8'}]},
+ options:{indexAxis:'y',plugins:{legend:{display:false}}}});
+
+const dt={}; D.filter(r=>r[7]).forEach(r=>dt[r[7]]=(dt[r[7]]||0)+r[2]);
+const ds=Object.entries(dt).sort();
+new Chart(c4,{type:'line',data:{labels:ds.map(x=>x[0].slice(8)+'/'+x[0].slice(5,7)),
+ datasets:[{data:ds.map(x=>x[1]),borderColor:'#22c55e',backgroundColor:'rgba(34,197,94,.15)',fill:true,tension:.3}]},
+ options:{plugins:{legend:{display:false}}}});
+
+[['fStatus',6],['fArea',1],['fDesc',0]].forEach(([id,i])=>{
+  [...new Set(D.map(r=>r[i]))].sort().forEach(v=>
+    document.getElementById(id).insertAdjacentHTML('beforeend',`<option>${v}</option>`));
+});
+
+function render(){
+  const b=fBusca.value.toLowerCase(), s=fStatus.value, ar=fArea.value, de=fDesc.value;
+  const rows=D.filter(r=>(!s||r[6]===s)&&(!ar||r[1]===ar)&&(!de||r[0]===de)&&
+    (!b||(r[3]+r[5]+r[4]).toLowerCase().includes(b)));
+  tb.innerHTML=rows.map(r=>{
+    const c=r[6]==='Aprovado'?'t-ok':r[6]==='Reprovado'?'t-bad':'t-warn';
+    const lbl=r[6]==='Aprovado'?'✔ Aprovado '+r[7].split('-').reverse().join('/'):
+              r[6]==='Reprovado'?'✖ Reprovado':'⚠ Aguardando justificativa';
+    return `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="num">${brl(r[2])}</td>
+      <td>${r[3]}</td><td>${r[4]}</td><td>${r[5]||'—'}</td><td><span class="tag ${c}">${lbl}</span></td></tr>`;
+  }).join('');
+  resumo.textContent=`${rows.length} de ${D.length} lançamentos · Total filtrado: ${brl(sum(rows))}`;
+}
+[fBusca,fStatus,fArea,fDesc].forEach(e=>e.addEventListener('input',render));
+render();
+</script>
+</body>
+</html>
